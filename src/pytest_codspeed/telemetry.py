@@ -228,7 +228,8 @@ class Telemetry:
 
 def start_telemetry(service_name: str) -> Telemetry | None:
     """Starts to export the spans and logs if `CODSPEED_OTEL_ENDPOINT` is set.
-    Returns `None` if it is not set."""
+    Returns `None` if it is not set, or if the OpenTelemetry packages can't be
+    used."""
     endpoint = os.environ.get(ENDPOINT_ENV, "").rstrip("/")
     if not endpoint:
         return None
@@ -257,12 +258,28 @@ def start_telemetry(service_name: str) -> Telemetry | None:
 
 def install(
     service_name: str, span_exporter: SpanExporter, log_exporter: object
-) -> Telemetry:
+) -> Telemetry | None:
     """Sends the spans of the global tracer provider to `span_exporter`, and the
-    records of the `logging` loggers to `log_exporter`."""
+    records of the `logging` loggers to `log_exporter`.
+
+    Returns `None` if the installed SDK doesn't have the classes that export the
+    `logging` records."""
+    try:
+        # These classes are private or deprecated in recent SDK versions, so a
+        # future version can remove them.
+        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+    except ImportError:
+        warnings.warn(
+            "The telemetry of the benchmarks is not exported: the installed "
+            "opentelemetry-sdk doesn't have the `logging` handler that "
+            "pytest-codspeed uses",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+        return None
+
     from opentelemetry import trace
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
     from opentelemetry.sdk.resources import SERVICE_NAME, Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
