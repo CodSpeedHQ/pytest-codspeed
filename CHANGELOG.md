@@ -5,6 +5,18 @@
 
 
 
+## [5.1.0] - 2026-12-08
+
+### <!-- 0 -->🚀 Features
+- Export the telemetry of the benchmarks over OTLP (#151) by @lvaroqui in [#151](https://github.com/CodSpeedHQ/pytest-codspeed/pull/151)
+
+### <!-- 1 -->🐛 Bug Fixes
+- Support opentelemetry-sdk 1.46 in the telemetry export (#152) by @adriencaccia in [#152](https://github.com/CodSpeedHQ/pytest-codspeed/pull/152)
+
+### <!-- 3 -->📚 Documentation
+- Flag that the backend mirrors the tested Python versions by @fargito in [#150](https://github.com/CodSpeedHQ/pytest-codspeed/pull/150)
+
+
 ## [5.0.4] - 2026-10-31
 
 ### <!-- 0 -->🚀 Features
