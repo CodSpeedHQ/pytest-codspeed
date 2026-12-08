@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from typing import Callable
 
     from opentelemetry.context import Context
-    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk.logs import LoggerProvider
     from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
     from opentelemetry.sdk.trace.export import SpanExporter
     from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
@@ -234,12 +234,18 @@ def start_telemetry(service_name: str) -> Telemetry | None:
     if not endpoint:
         return None
     try:
-        from opentelemetry.exporter.otlp.proto.http._log_exporter import (
-            OTLPLogExporter,
-        )
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
             OTLPSpanExporter,
         )
+
+        try:
+            from opentelemetry.exporter.otlp.proto.http.log_exporter import (
+                OTLPLogExporter,
+            )
+        except ImportError:  # opentelemetry-exporter-otlp-proto-http < 1.46
+            from opentelemetry.exporter.otlp.proto.http._log_exporter import (
+                OTLPLogExporter,
+            )
     except ImportError:
         warnings.warn(
             "The telemetry of the benchmarks is not exported: install the "
@@ -262,22 +268,36 @@ def install(
     """Sends the spans of the global tracer provider to `span_exporter`, and the
     records of the `logging` loggers to `log_exporter`.
 
-    Returns `None` if the installed SDK doesn't have the classes that export the
-    `logging` records."""
+    Returns `None` if the installed OpenTelemetry packages don't have the classes
+    that export the `logging` records."""
     try:
-        # These classes are private or deprecated in recent SDK versions, so a
-        # future version can remove them.
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from opentelemetry.sdk.logs import LoggerProvider
+        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+    except ImportError:  # opentelemetry-sdk < 1.46
+        from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+    handler_options: dict[str, bool] = {}
+    try:
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
+
+        # This handler leaves out the code attributes unless asked.
+        handler_options["log_code_attributes"] = True
     except ImportError:
-        warnings.warn(
-            "The telemetry of the benchmarks is not exported: the installed "
-            "opentelemetry-sdk doesn't have the `logging` handler that "
-            "pytest-codspeed uses",
-            RuntimeWarning,
-            stacklevel=3,
-        )
-        return None
+        try:
+            # opentelemetry-instrumentation-logging < 0.61b0 has no handler, and
+            # opentelemetry-sdk >= 1.46 no longer has this one.
+            from opentelemetry.sdk._logs import (  # type: ignore[attr-defined,no-redef]
+                LoggingHandler,
+            )
+        except ImportError:
+            warnings.warn(
+                "The telemetry of the benchmarks is not exported: install the "
+                "`telemetry` extra of pytest-codspeed, "
+                "e.g., `pip install pytest-codspeed[telemetry]`",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+            return None
 
     from opentelemetry import trace
     from opentelemetry.sdk.resources import SERVICE_NAME, Resource
@@ -322,7 +342,7 @@ def install(
         # Recent SDK versions deprecate this handler and move it to another
         # package.
         warnings.simplefilter("ignore", DeprecationWarning)
-        handler = LoggingHandler(logger_provider=logger_provider)
+        handler = LoggingHandler(logger_provider=logger_provider, **handler_options)
     handler.addFilter(_LogFilter(default, levels, clock))
 
     root = logging.getLogger()
