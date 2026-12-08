@@ -64,6 +64,11 @@ jobs:
           - config: pytest-benchmark-4
             python: { version: "3.15" }
             pytest-version: "~=8.0.0"
+          # Lowest OpenTelemetry versions of the telemetry extra
+          - config: headless
+            python: { version: "3.12" }
+            pytest-version: ">=8.1.1"
+            opentelemetry: lowest
 
     steps:
       - uses: actions/checkout@v5
@@ -93,6 +98,9 @@ jobs:
       - if: matrix.config == 'pytest-benchmark-5'
         name: Install pytest-benchmark 5.0.0
         run: uv pip install pytest-benchmark~=5.0.0
+      - if: matrix.opentelemetry == 'lowest'
+        name: Install the lowest OpenTelemetry versions
+        run: uv pip install opentelemetry-sdk==1.28.0 opentelemetry-exporter-otlp-proto-http==1.28.0 opentelemetry-instrumentation-logging==0.49b0
       - name: Run tests
         run: uv run --no-sync pytest -vs
 
