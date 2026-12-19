@@ -4,7 +4,6 @@ import os
 import warnings
 from dataclasses import asdict, dataclass
 from math import ceil
-from pathlib import Path
 from statistics import mean, quantiles, stdev
 from time import get_clock_info, perf_counter_ns
 from typing import TYPE_CHECKING
@@ -174,6 +173,12 @@ class WallTimeInstrument(Instrument):
 
         self.config = config
         self.benchmarks: list[Benchmark] = []
+        self._groups: dict[str, list[Benchmark]] = {}
+
+    def _record(self, bench: Benchmark, group: str | None) -> None:
+        self.benchmarks.append(bench)
+        if isinstance(group, str):
+            self._groups.setdefault(group, []).append(bench)
 
     def get_instrument_config_str_and_warns(self) -> tuple[str, list[str]]:
         config_str = (
@@ -269,8 +274,9 @@ class WallTimeInstrument(Instrument):
             warmup_iters=warmup_iters,
         )
 
-        self.benchmarks.append(
-            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats)
+        self._record(
+            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats),
+            marker_options.group,
         )
         return out
 
@@ -341,8 +347,9 @@ class WallTimeInstrument(Instrument):
         if pedantic_options.teardown is not None:
             pedantic_options.teardown(*args, **kwargs)
 
-        self.benchmarks.append(
-            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats)
+        self._record(
+            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats),
+            marker_options.group,
         )
         return out
 
@@ -357,13 +364,7 @@ class WallTimeInstrument(Instrument):
             )
             return
         if session.config.getoption("--codspeed-group") == "module":
-            groups: dict[str, list[Benchmark]] = {}
-            for bench in self.benchmarks:
-                module = Path(bench.uri.partition("::")[0])
-                if module.is_relative_to(session.config.rootpath):
-                    module = module.relative_to(session.config.rootpath)
-                groups.setdefault(module.as_posix(), []).append(bench)
-            for name, benchmarks in groups.items():
+            for name, benchmarks in self._groups.items():
                 self._print_benchmark_table(benchmarks, name)
         else:
             self._print_benchmark_table(self.benchmarks)
