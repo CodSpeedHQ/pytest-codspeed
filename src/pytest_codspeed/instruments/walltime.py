@@ -4,6 +4,7 @@ import os
 import warnings
 from dataclasses import asdict, dataclass
 from math import ceil
+from pathlib import Path
 from statistics import mean, quantiles, stdev
 from time import get_clock_info, perf_counter_ns
 from typing import TYPE_CHECKING
@@ -355,14 +356,29 @@ class WallTimeInstrument(Instrument):
                 f"{len(self.benchmarks)} benchmarked",
             )
             return
-        self._print_benchmark_table()
+        if session.config.getoption("--codspeed-group") == "module":
+            groups: dict[str, list[Benchmark]] = {}
+            for bench in self.benchmarks:
+                module = Path(bench.uri.partition("::")[0])
+                if module.is_relative_to(session.config.rootpath):
+                    module = module.relative_to(session.config.rootpath)
+                groups.setdefault(module.as_posix(), []).append(bench)
+            for name, benchmarks in groups.items():
+                self._print_benchmark_table(benchmarks, name)
+        else:
+            self._print_benchmark_table(self.benchmarks)
         reporter.write_sep(
             "=",
             f"{len(self.benchmarks)} benchmarked",
         )
 
-    def _print_benchmark_table(self) -> None:
-        table = Table(title="Benchmark Results")
+    def _print_benchmark_table(
+        self, benchmarks: list[Benchmark], module: str | None = None
+    ) -> None:
+        title = "Benchmark Results"
+        if module is not None:
+            title += f"\n{escape(module)}"
+        table = Table(title=title)
 
         table.add_column("Benchmark", justify="right", style="cyan", no_wrap=True)
         table.add_column("Time (best)", justify="right", style="green bold")
@@ -373,7 +389,7 @@ class WallTimeInstrument(Instrument):
         table.add_column("Run time", justify="right")
         table.add_column("Iters", justify="right")
 
-        for bench in self.benchmarks:
+        for bench in benchmarks:
             rsd = bench.stats.stdev_ns / bench.stats.mean_ns
             rsd_text = Text(f"{rsd * 100:.1f}%")
             if rsd > 0.1:

@@ -24,6 +24,33 @@ def test_bench_enabled_header_with_perf(
     result.stdout.fnmatch_lines(["*test_some_addition_performance*", "*1 benchmarked*"])
 
 
+def test_group_by_module(pytester: pytest.Pytester) -> None:
+    for directory in ("z", "a"):
+        module = pytester.mkdir(directory) / "test_api.py"
+        module.write_text(ADDITION_BENCHMARK, encoding="utf-8")
+
+    result = run_pytest_codspeed_with_mode(
+        pytester,
+        MeasurementMode.WallTime,
+        "--import-mode=importlib",
+        "--codspeed-group=module",
+        "z/test_api.py",
+        "a/test_api.py",
+    )
+    result.assert_outcomes(passed=2)
+    result.stdout.fnmatch_lines(
+        [
+            "*Benchmark Results*",
+            "*z/test_api.py*",
+            "*test_some_addition_performance*",
+            "*Benchmark Results*",
+            "*a/test_api.py*",
+            "*test_some_addition_performance*",
+            "*2 benchmarked*",
+        ]
+    )
+
+
 def test_parametrization_naming(
     pytester: pytest.Pytester,
 ) -> None:

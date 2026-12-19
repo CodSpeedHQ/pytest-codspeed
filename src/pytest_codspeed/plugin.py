@@ -86,6 +86,12 @@ def pytest_addoption(parser: pytest.Parser):
         help="The measurement tool to use for measuring performance",
     )
     group.addoption(
+        "--codspeed-group",
+        action="store",
+        choices=["module"],
+        help="Group the walltime results table by test module",
+    )
+    group.addoption(
         "--codspeed-warmup-time",
         action="store",
         type=float,
