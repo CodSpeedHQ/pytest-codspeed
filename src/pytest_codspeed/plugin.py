@@ -7,7 +7,7 @@ import os
 import random
 import sys
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING, cast
@@ -84,6 +84,12 @@ def pytest_addoption(parser: pytest.Parser):
         action="store",
         choices=[mode.value for mode in MeasurementMode],
         help="The measurement tool to use for measuring performance",
+    )
+    group.addoption(
+        "--codspeed-group",
+        action="store",
+        choices=["module"],
+        help="Group the walltime results table by test module",
     )
     group.addoption(
         "--codspeed-warmup-time",
@@ -296,6 +302,12 @@ def _measure(
     kwargs: dict[str, Any],
 ) -> T:
     marker_options = BenchmarkMarkerOptions.from_pytest_item(node)
+    if (
+        plugin.mode == MeasurementMode.WallTime
+        and config.getoption("--codspeed-group") == "module"
+    ):
+        # Git-relative URIs can coincide for files in different submodules.
+        marker_options = replace(marker_options, group=node.nodeid.partition("::")[0])
     random.seed(0)
     is_gc_enabled = gc.isenabled()
     if is_gc_enabled:

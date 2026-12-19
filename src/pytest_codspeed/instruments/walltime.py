@@ -173,6 +173,12 @@ class WallTimeInstrument(Instrument):
 
         self.config = config
         self.benchmarks: list[Benchmark] = []
+        self._groups: dict[str, list[Benchmark]] = {}
+
+    def _record(self, bench: Benchmark, group: str | None) -> None:
+        self.benchmarks.append(bench)
+        if isinstance(group, str):
+            self._groups.setdefault(group, []).append(bench)
 
     def get_instrument_config_str_and_warns(self) -> tuple[str, list[str]]:
         config_str = (
@@ -268,8 +274,9 @@ class WallTimeInstrument(Instrument):
             warmup_iters=warmup_iters,
         )
 
-        self.benchmarks.append(
-            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats)
+        self._record(
+            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats),
+            marker_options.group,
         )
         return out
 
@@ -340,8 +347,9 @@ class WallTimeInstrument(Instrument):
         if pedantic_options.teardown is not None:
             pedantic_options.teardown(*args, **kwargs)
 
-        self.benchmarks.append(
-            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats)
+        self._record(
+            Benchmark(name=name, uri=uri, config=benchmark_config, stats=stats),
+            marker_options.group,
         )
         return out
 
@@ -355,14 +363,23 @@ class WallTimeInstrument(Instrument):
                 f"{len(self.benchmarks)} benchmarked",
             )
             return
-        self._print_benchmark_table()
+        if session.config.getoption("--codspeed-group") == "module":
+            for name, benchmarks in self._groups.items():
+                self._print_benchmark_table(benchmarks, name)
+        else:
+            self._print_benchmark_table(self.benchmarks)
         reporter.write_sep(
             "=",
             f"{len(self.benchmarks)} benchmarked",
         )
 
-    def _print_benchmark_table(self) -> None:
-        table = Table(title="Benchmark Results")
+    def _print_benchmark_table(
+        self, benchmarks: list[Benchmark], module: str | None = None
+    ) -> None:
+        title = "Benchmark Results"
+        if module is not None:
+            title += f"\n{escape(module)}"
+        table = Table(title=title)
 
         table.add_column("Benchmark", justify="right", style="cyan", no_wrap=True)
         table.add_column("Time (best)", justify="right", style="green bold")
@@ -373,7 +390,7 @@ class WallTimeInstrument(Instrument):
         table.add_column("Run time", justify="right")
         table.add_column("Iters", justify="right")
 
-        for bench in self.benchmarks:
+        for bench in benchmarks:
             rsd = bench.stats.stdev_ns / bench.stats.mean_ns
             rsd_text = Text(f"{rsd * 100:.1f}%")
             if rsd > 0.1:

@@ -79,6 +79,10 @@ tests/test_sum_squares.py .                                    [ 100%]
 =============================== 1 passed in 4.12s ====================
 ```
 
+To see a separate table for each test module, run `pytest --codspeed --codspeed-group=module` in walltime mode.
+Modules appear in the order they first ran, and benchmarks keep their order within each module.
+This only changes the terminal report.
+
 ### Running the benchmarks in your CI
 
 You can use the [CodSpeedHQ/action](https://github.com/CodSpeedHQ/action) to run the benchmarks in Github Actions and upload the results to CodSpeed.
