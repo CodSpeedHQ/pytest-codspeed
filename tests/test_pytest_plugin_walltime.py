@@ -141,3 +141,37 @@ def test_benchmark_pedantic_walltime_setup_not_timed(monkeypatch: pytest.MonkeyP
     assert len(instrument.benchmarks) == 1
     # Two rounds should each measure target-only time (400ns), excluding setup (200ns).
     assert instrument.benchmarks[0].stats.min_ns == 400
+
+
+def test_reported_rounds_when_max_time_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify that only the rounds that were run are reported when max_time is
+    reached before max_rounds."""
+    current_time_ns = 0
+
+    def fake_perf_counter_ns() -> int:
+        return current_time_ns
+
+    monkeypatch.setattr(
+        "pytest_codspeed.instruments.walltime.perf_counter_ns", fake_perf_counter_ns
+    )
+
+    def target() -> None:
+        nonlocal current_time_ns
+        current_time_ns += 1_000_000_000
+
+    instrument = WallTimeInstrument(
+        CodSpeedConfig(warmup_time_ns=0, max_time_ns=2_500_000_000, max_rounds=100),
+        MeasurementMode.WallTime,
+    )
+    instrument.measure(
+        BenchmarkMarkerOptions(),
+        "test_max_time",
+        "tests/test_benchmark.py::test_max_time",
+        target,
+    )
+
+    stats = instrument.benchmarks[0].stats
+    assert stats.total_time == 3
+    assert stats.rounds == 3
