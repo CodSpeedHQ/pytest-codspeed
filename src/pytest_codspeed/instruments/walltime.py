@@ -262,7 +262,8 @@ class WallTimeInstrument(Instrument):
 
         stats = BenchmarkStats.from_list(
             times_per_round_ns,
-            rounds=rounds,
+            # The loop stops early once max_time is reached
+            rounds=len(times_per_round_ns),
             total_time=total_time,
             iter_per_round=iter_per_round,
             warmup_iters=warmup_iters,
